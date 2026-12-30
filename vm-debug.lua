@@ -1,4 +1,4 @@
-
+do return(function(...)do local b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z end 
 local _sb=string.byte
 local _sc=string.char
 local _ts=string.sub
@@ -34,7 +34,7 @@ local function _loadPayload(p)
 end
 local function _deserialize(raw)
   local b, i = raw, 1
-  local function u16() local v = _sb(b,i)*256 + _sb(b,i+1); i = i + 2; return v end
+  local function u16() local v = _sb(b,i) + _sb(b,i+1)*256; i = i + 2; return v end
   local function u32() local v = _sb(b,i) + _sb(b,i+1)*256 + _sb(b,i+2)*65536 + _sb(b,i+3)*16777216; i = i + 4; return v end
   local function readProto()
     assert(_sb(b,i) == 255, "bad marker"); i = i + 1
@@ -98,21 +98,30 @@ local function _run(P, upvals, ...)
     local OP_B = I[3]
     local OP_C = I[4]
     local OP_Bx = I[5]
-    if I[1]<=1 then if I[1]==0 then R[I[2]]=G[K[I[5]]] else R[I[2]]=R[I[3]] end else if I[1]<=2 then do local f=R[I[2]]local args={}for i=1,I[3]-1 do args[i]=R[I[2]+i]end local results={f(unpack(args))}for i=1,I[4]-1 do R[I[2]+i-1]=results[i]end end else if I[1]==3 then do local out={}for i=0,I[3]-2 do out[#out+1]=R[I[2]+i]end return unpack(out) end else R[I[2]]=K[I[5]] end end end
+    if I[1]<=2 then if I[1]<=0 then do local sub=P.functions[I[5]+1]local ups={}for i=1,#sub.upvals do local u=sub.upvals[i]if u.instack then ups[i]=R[u.index+1]else ups[i]=U[u.index+1]end end R[I[2]]=function(...) return _run(sub, ups, ...) end end else if I[1]==1 then R[I[2]]=G[K[I[5]]] else do local f=R[I[2]]local args={}for i=1,I[3]-1 do args[i]=R[I[2]+i]end local results={f(unpack(args))}for i=1,I[4]-1 do R[I[2]+i-1]=results[i]end end end end else if I[1]<=4 then if I[1]==3 then R[I[2]]=R[I[3]] else R[I[2]]=K[I[5]] end else if I[1]==5 then R[I[2]]=R[I[3]]+R[I[4]] else do local out={}for i=0,I[3]-2 do out[#out+1]=R[I[2]+i]end return unpack(out) end end end end
     pc = pc + 1
   end
 end
-local data = _loadPayload("27310111616102791127927C151227A2791327C101S1227M27C1127F2791U27527C27Q1027V27C21X21S131527C23423622X23223827J27J")
+local data = _loadPayload("27310111A1A1027927527A275132791110131527G27914162791210141727927E12151327P27H141527A1227X27Y27X27E27927N27K27H27A27I27A23423622X23223827Y27C21021S28K27A21S21S27C28A27327P1828127T1428A27I28K27W28028827X27A28927C29929A")
 local P = _deserialize(data)
-print("=== DESERIALIZED ===")
-print("numParams:", P.numParams)
-print("isVararg:", P.isVararg)
-print("maxStack:", P.maxStack)
-print("code length:", #P.code)
-print("constants:", #P.constants)
+print("=== MAIN ===")
+print("numParams:", P.numParams, "isVararg:", P.isVararg, "maxStack:", P.maxStack)
+print("code:", #P.code, "constants:", #P.constants, "functions:", #P.functions)
 for i, ins in ipairs(P.code) do
-  print(string.format("ins[%d]: op=%s a=%s b=%s c=%s bx=%s", i, tostring(ins[1]), tostring(ins[2]), tostring(ins[3]), tostring(ins[4]), tostring(ins[5])))
+  print(string.format("main[%d]: op=%s a=%s b=%s c=%s bx=%s", i, ins[1], ins[2], ins[3], ins[4], ins[5]))
 end
 for i, k in ipairs(P.constants) do
-  print("const[" .. i .. "]:", type(k), tostring(k))
+  print(string.format("const[%d]: %s %s", i, type(k), tostring(k)))
 end
+for fi, fn in ipairs(P.functions) do
+  print("=== FN[" .. fi .. "] ===")
+  print("numParams:", fn.numParams, "isVararg:", fn.isVararg, "maxStack:", fn.maxStack)
+  print("code:", #fn.code, "constants:", #fn.constants, "upvals:", #fn.upvals)
+  for i, ins in ipairs(fn.code) do
+    print(string.format("  [%d]: op=%s a=%s b=%s c=%s bx=%s", i, ins[1], ins[2], ins[3], ins[4], ins[5]))
+  end
+  for i, k in ipairs(fn.constants) do
+    print(string.format("  const[%d]: %s %s", i, type(k), tostring(k)))
+  end
+end
+end)(...) end

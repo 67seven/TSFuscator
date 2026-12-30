@@ -79,7 +79,7 @@ export function GenerateVM(chunk: Chunk, settings: VMSettings): string {
   const dispatchTree = buildDispatchTree(ctx);
 
   const vm = buildVMRuntime(payloadStr, settings, dispatchTree);
-  return minifyLua(`do return(function(...)do local b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z end ${vm} end)(...) end`);
+  return `do return(function(...)do local b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t,u,v,w,x,y,z end ${vm} end)(...) end`;
 }
 
 function buildVMRuntime(payloadStr: string, settings: VMSettings, dispatchTree: string): string {
@@ -176,6 +176,8 @@ local function _deserialize(raw)
 end
 local function _run(P, upvals, ...)
   local R = {}
+  local args = {...}
+  for i = 1, P.numParams do R[i] = args[i] end
   local K = P.constants
   local U = upvals or {}
   local G = _G

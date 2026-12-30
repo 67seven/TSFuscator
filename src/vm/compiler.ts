@@ -243,8 +243,8 @@ export class Compiler {
         this.compileBlock(stmt.body);
         const forLoopIdx = this.pc();
         this.emit(Op.FORLOOP, base, 0, 0, 0);
-        this.chunk.code[forPrepIdx].bx = forLoopIdx - forPrepIdx - 1;
-        this.chunk.code[forLoopIdx].bx = bodyStart - forLoopIdx - 1;
+        this.chunk.code[forPrepIdx].bx = forLoopIdx - forPrepIdx;
+        this.chunk.code[forLoopIdx].bx = bodyStart - forLoopIdx;
         this.freeReg = saved;
         break;
       }
