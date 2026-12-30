@@ -4,16 +4,21 @@
   "description": "Pure TypeScript Lua 5.1 obfuscator",
   "type": "module",
   "main": "dist/index.js",
-  "bin": { "tsfuscator": "dist/index.js" },
+  "bin": {
+    "tsfuscator": "dist/index.js"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/index.ts"
   },
-  "files": ["dist", "README.md"],
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "devDependencies": {
+    "@types/node": "^20.19.43",
     "tsx": "^4.7.0",
-    "typescript": "^5.4.0",
-    "@types/node": "^20.11.0"
+    "typescript": "^5.4.0"
   },
   "license": "MIT"
 }
