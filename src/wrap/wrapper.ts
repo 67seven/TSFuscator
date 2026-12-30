@@ -27,7 +27,7 @@ export function wrapPass(body: string, opts: WrapOptions): string {
 
   // Reconstruct wrapper with decoy injected right after `function(...)`
   // `inner` looks like: `(function(...)<body>end)(...)`
-  const m = inner.match(/^\(\s*function\s*\(\.\.\.\)([\s\S]*?)\s*end\s*\)\s*\(\.\.\.\)$/);
+  const m = inner.match(/^\(\s*function\s*\(\.\.\.\)([\s\S]*?)\s*end\s*\)\s*\(([\s\S]*?)\)$/);
   if (!m) {
     // Fallback: no recognizable wrapper pattern — emit as-is with decoy prepended
     if (opts.minify) {
@@ -37,14 +37,15 @@ export function wrapPass(body: string, opts: WrapOptions): string {
   }
 
   const bodyInner = m[1];
+  const argExpr = m[2] || '...';
 
   if (opts.minify) {
-    return `do return(function(...)${innerDecoy}${bodyInner}end)(...) end`;
+    return `do return(function(...)${innerDecoy}${bodyInner} end)(${argExpr}) end`;
   }
   return [
     `do return (function(...)`,
     innerDecoy.trimEnd(),
     bodyInner.trim(),
-    `end)(...) end`,
+    ` end)(${argExpr}) end`,
   ].filter(s => s !== '').join('\n') + '\n';
 }

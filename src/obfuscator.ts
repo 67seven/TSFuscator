@@ -3,8 +3,12 @@ import { Generator } from './generator.js';
 import { encryptStringsPass, StringEncryptor } from './encryption/strings.js';
 import { encodeNumbersPass } from './encryption/numbers.js';
 import { renameLocalsPass } from './renaming/index.js';
+import { fieldRenamePass } from './renaming/fields.js';
 import { wrapPass, type DecoyStyle } from './wrap/index.js';
 import type { Block, Statement, Expression } from './ast.js';
+import { compileToBytecode } from './packer/compile.js';
+import { encodePayload } from './packer/payload.js';
+import { buildPackerRuntime } from './packer/runtime.js';
 
 export interface ObfuscatorOptions {
   renameLocals?: boolean;
@@ -14,6 +18,8 @@ export interface ObfuscatorOptions {
   wrap?: boolean;
   decoy?: DecoyStyle;
   seed?: number;
+  renameFields?: boolean;
+  usePacker?: boolean;
 }
 
 export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string {
@@ -25,11 +31,29 @@ export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string 
     wrap = true,
     decoy = 'alpha',
     seed,
+    renameFields = false,
+    usePacker = false,
   } = opts;
 
   const ast = new Parser(source).parse();
 
   if (renameLocals) renameLocalsPass(ast, source);
+  if (renameFields) fieldRenamePass(ast);
+
+  if (usePacker) {
+    // Packer mode: run remaining transforms, compile to bytecode, encode,
+    // embed in the LZW decoder + loadstring loader.
+    if (encodeNumbers) encodeNumbersPass(ast);
+    const gen = new Generator({ minify: true });
+    const body = gen.generate(ast);
+    const source = `return(function(...)${body}end)(...)`;
+    const bytecode = compileToBytecode(source);
+    const payload = encodePayload(bytecode);
+    const aliases = pickFreshAliases(ast, seed);
+    const runtime = buildPackerRuntime({ ...aliases, seed: seed ?? Math.floor(Math.random() * 0x7fffffff) });
+    const loader = `return(function(...)${runtime} end)('${payload}')`;
+    const __out = wrapPass(loader, { minify, decoy }); return minify ? minifyLua(__out) : __out;
+  }
 
   let key: number[] | null = null;
   if (encryptStrings) {
@@ -47,8 +71,8 @@ export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string 
   const runtime = key ? buildRuntime(key, runtimeName, xorName, keyName) : '';
   const wrapped = `return(function(...)${runtime} ${body}end)(...)`;
 
-  if (!wrap) return minify ? wrapped : wrapped + '\n';
-  return wrapPass(wrapped, { minify, decoy });
+  if (!wrap) return minify ? minifyLua(wrapped) : wrapped + '\n';
+  const __out = wrapPass(wrapped, { minify, decoy }); return minify ? minifyLua(__out) : __out;
 }
 
 // The __D decoder that handles XOR + optional LZW. Pure Lua 5.1 (no bitwise ops).
@@ -133,4 +157,141 @@ function collectAllIdents(ast: Block, out: Set<string>): void {
     }
   };
   walkBlock(ast);
+}
+
+
+// ─── Packer: alias name picker ──────────────────────────────────
+
+function pickFreshAliases(ast: Block, seed?: number): any {
+  const used = new Set<string>();
+  collectAllIdents(ast, used);
+
+  // Sequential picker: '_a'..'_z', '_A'..'_Z', then '_aa', '_ab', ...
+  // No LCG randomness (whose low bits collapse); deterministic and collision-free.
+  const CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const pick = (): string => {
+    for (const c of CHARS) {
+      const n = '_' + c;
+      if (!used.has(n)) { used.add(n); return n; }
+    }
+    for (const a of CHARS) {
+      for (const b of CHARS) {
+        const n = '_' + a + b;
+        if (!used.has(n)) { used.add(n); return n; }
+      }
+    }
+    // Should never reach — 52 + 2704 = 2756 candidates
+    throw new Error('pickFreshAliases: exhausted name pool');
+  };
+
+  return {
+    aliases: {
+      byte: pick(), char: pick(), sub: pick(), concat: pick(), insert: pick(),
+      ldexp: pick(), getfenv: pick(), setmeta: pick(), select: pick(),
+      unpack: pick(), tonumber: pick(), loadstr: pick(), type: pick(), table: pick(),
+    },
+    decoderName: pick(),
+    readerName: pick(),
+  };
+}
+
+
+// ─── Final-pass Lua minifier ─────────────────────────────────────
+// Collapses whitespace in the final output, respecting string literals
+// and removing spaces that would merge two tokens.
+function minifyLua(src: string): string {
+  const out: string[] = [];
+  let i = 0;
+  const n = src.length;
+  let lastChar = '';
+  let sawWhitespace = false;
+
+  const isIdentChar = (c: string): boolean => /[A-Za-z0-9_]/.test(c);
+
+  const needsSpace = (prev: string, next: string): boolean => {
+    if (!prev || !next) return false;
+    if (isIdentChar(prev) && isIdentChar(next)) return true;
+    if (prev === '.' && next === '.') return true;
+    if (prev === '-' && next === '-') return true;
+    if (prev === '[' && (next === '[' || next === '=')) return true;
+    if (prev === '=' && next === ']') return true;
+    if (/[0-9]/.test(prev) && next === '.') return true;
+    return false;
+  };
+
+  const push = (ch: string): void => {
+    if (sawWhitespace && needsSpace(lastChar, ch)) out.push(' ');
+    out.push(ch);
+    lastChar = ch;
+    sawWhitespace = false;
+  };
+
+  while (i < n) {
+    const c = src[i];
+
+    // Long comment --[[ ... ]]
+    if (c === '-' && src[i+1] === '-' && src[i+2] === '[') {
+      let eq = 0, j = i + 3;
+      while (src[j] === '=') { eq++; j++; }
+      if (src[j] === '[') {
+        const close = ']' + '='.repeat(eq) + ']';
+        const end = src.indexOf(close, j + 1);
+        i = end >= 0 ? end + close.length : n;
+        continue;
+      }
+    }
+
+    // Line comment -- ... \n
+    if (c === '-' && src[i+1] === '-') {
+      let j = i + 2;
+      while (j < n && src[j] !== '\n') j++;
+      i = j;
+      continue;
+    }
+
+    // Short string
+    if (c === '"' || c === "'") {
+      const quote = c;
+      push(c); i++;
+      while (i < n) {
+        const ch = src[i];
+        if (ch === '\\' && i + 1 < n) {
+          push(ch); push(src[i+1]);
+          i += 2;
+          continue;
+        }
+        push(ch); i++;
+        if (ch === quote) break;
+      }
+      continue;
+    }
+
+    // Long string [[ ... ]]
+    if (c === '[' && (src[i+1] === '[' || src[i+1] === '=')) {
+      let eq = 0, j = i + 1;
+      while (src[j] === '=') { eq++; j++; }
+      if (src[j] === '[') {
+        const close = ']' + '='.repeat(eq) + ']';
+        const end = src.indexOf(close, j + 1);
+        if (end >= 0) {
+          const chunk = src.slice(i, end + close.length);
+          for (const ch of chunk) push(ch);
+          i = end + close.length;
+          continue;
+        }
+      }
+    }
+
+    // Whitespace — flag only, don't emit
+    if (c === ' ' || c === '\t' || c === '\n' || c === '\r') {
+      sawWhitespace = true;
+      i++;
+      continue;
+    }
+
+    push(c);
+    i++;
+  }
+
+  return out.join('');
 }

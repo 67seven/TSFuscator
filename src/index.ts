@@ -10,6 +10,7 @@ Flags:
   --no-numbers         Skip number encoding
   --no-minify          Skip minification
   --no-wrap            Skip the do-return wrapper
+  --packer             Pack as bytecode payload with loadstring loader
   --decoy=<style>      alpha | stdlib | none  (default: alpha)
   --seed=<number>      Deterministic random seed
 `);
@@ -29,6 +30,7 @@ function main() {
     else if (a === '--no-numbers') opts.encodeNumbers = false;
     else if (a === '--no-minify') opts.minify = false;
     else if (a === '--no-wrap') opts.wrap = false;
+    else if (a === '--packer') opts.usePacker = true;
     else if (a.startsWith('--decoy=')) opts.decoy = a.slice(8) as any;
     else if (a.startsWith('--seed=')) opts.seed = Number(a.slice(7));
     else if (!input) input = a;
