@@ -3,6 +3,7 @@ import type { Block, Statement, Expression, TableField } from './ast.js';
 export interface GenOptions {
   minify?: boolean;
   identifierMap?: Map<string, string>;
+  runtimeName?: string;
 }
 
 const IDENT_CHAR = /[A-Za-z0-9_]/;
@@ -193,7 +194,7 @@ export class Generator {
       case 'Number': this.emit(expr.value); break;
       case 'String': {
         if (expr.encrypted) {
-          this.emit('__D("');
+          this.emit((this.opts.runtimeName ?? '__D') + '("');
           this.emit(expr.encrypted.value);
           this.emit('",');
           this.emit(expr.encrypted.isLZW ? '1' : '0');

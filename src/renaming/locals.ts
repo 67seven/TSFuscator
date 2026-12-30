@@ -4,27 +4,6 @@ import { encodeName } from './names.js';
 export class LocalRenamer {
   private counter = 0;
   private scopes: Map<string, string>[] = [new Map()];
-  private renamable = new Set<string>();
-
-  collectAssignedNames(block: Block): void {
-    const walk = (b: Block) => {
-      for (const s of b.body) {
-        if (s.kind === 'Assign') {
-          for (const t of s.targets) if (t.kind === 'Ident') this.renamable.add(t.name);
-        }
-        if (s.kind === 'If') {
-          s.clauses.forEach(c => walk(c.body));
-          if (s.elseBody) walk(s.elseBody);
-        } else if (s.kind === 'While' || s.kind === 'Repeat' || s.kind === 'Do') {
-          walk(s.body);
-        } else if (s.kind === 'ForNum' || s.kind === 'ForIn' ||
-                   s.kind === 'FuncDecl' || s.kind === 'LocalFunc') {
-          walk(s.body);
-        }
-      }
-    };
-    walk(block);
-  }
 
   private fresh(): string { return encodeName(this.counter++); }
 
@@ -37,10 +16,6 @@ export class LocalRenamer {
   }
 
   private declare(name: string): string {
-    if (this.renamable.has(name)) {
-      this.scopes[this.scopes.length - 1].set(name, name);
-      return name;
-    }
     const r = this.fresh();
     this.scopes[this.scopes.length - 1].set(name, r);
     return r;
@@ -66,6 +41,7 @@ export class LocalRenamer {
         this.scopes.pop();
         break;
       case 'FuncDecl': {
+        // Rewrite only the leading identifier of the head; keep field/colon parts
         const head = stmt.name.split(/[.:]/)[0];
         const renamed = this.lookup(head);
         if (renamed) stmt.name = renamed + stmt.name.slice(head.length);
@@ -144,6 +120,5 @@ export class LocalRenamer {
 
 export function renameLocalsPass(ast: Block, _source: string): void {
   const r = new LocalRenamer();
-  r.collectAssignedNames(ast);
   r.renameBlock(ast);
 }
