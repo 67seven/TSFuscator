@@ -74,7 +74,7 @@ export function serializeChunk(chunk: Chunk): number[] {
 
     pushU32(c.code.length);
     for (const ins of c.code) {
-      out.push(ins.op & 0xff);
+      { const vop = (ins as any).writtenOpcode ?? (ins as any).vOpcode; out.push(vop ? (vop.VIndex & 0xff) : (ins.op & 0xff)); }
       out.push(ins.a & 0xff);
       out.push(ins.b & 0xff);
       out.push(ins.c & 0xff);
