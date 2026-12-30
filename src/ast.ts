@@ -25,7 +25,7 @@ export type Expression =
   | { kind: 'True' }
   | { kind: 'False' }
   | { kind: 'Number'; value: string }
-  | { kind: 'String'; value: string; quote: string; encrypted?: { isLZW: boolean; value: string } }
+  | { kind: 'String'; value: string; quote: string; raw?: boolean; encrypted?: { isLZW: boolean; value: string } }
   | { kind: 'Vararg' }
   | { kind: 'Ident'; name: string }
   | { kind: 'Index'; obj: Expression; key: Expression }

@@ -8,7 +8,6 @@ import { GenerateSuperOperators, FoldAdditionalSuperOperators, OpSuperOperator }
 import { buildDispatchTree } from './dispatch.js';
 import { allVOpcodes } from './vop/index.js';
 import type { VOpcode, VMContext } from './vopcode.js';
-import { minifyLua } from '../minify.js';
 
 export interface VMSettings {
   Mutate: boolean;

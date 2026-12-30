@@ -44,10 +44,10 @@ export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string 
   if (usePacker) {
     // Packer mode: run remaining transforms, compile to bytecode, encode,
     // embed in the LZW decoder + loadstring loader.
-    if (encodeNumbers) encodeNumbersPass(ast);
+    if (encodeNumbers) encodeNumbersPass(ast, seed);
     const gen = new Generator({ minify: true });
     const body = gen.generate(ast);
-    const source = `return(function(...)${body}end)(...)`;
+    const source = `return(function(...)${body} end)(...)`;
     const bytecode = compileToBytecode(source);
     const payload = encodePayload(bytecode);
     const aliases = pickFreshAliases(ast, seed);
@@ -62,7 +62,7 @@ export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string 
     enc.encryptBlock(ast);
     key = enc.key;
   }
-  if (encodeNumbers) encodeNumbersPass(ast);
+  if (encodeNumbers) encodeNumbersPass(ast, seed);
 
   const runtimeName = pickFreshRuntimeName(ast);
   const xorName = pickFreshLocalName(ast, [runtimeName]);
@@ -70,7 +70,7 @@ export function obfuscate(source: string, opts: ObfuscatorOptions = {}): string 
   const gen = new Generator({ minify, runtimeName });
   const body = gen.generate(ast);
   const runtime = key ? buildRuntime(key, runtimeName, xorName, keyName) : '';
-  const wrapped = `return(function(...)${runtime} ${body}end)(...)`;
+  const wrapped = `return(function(...)${runtime} ${body} end)(...)`;
 
   if (!wrap) return minify ? minifyLua(wrapped) : wrapped + '\n';
   const __out = wrapPass(wrapped, { minify, decoy }); return minify ? minifyLua(__out) : __out;
@@ -89,8 +89,8 @@ function buildRuntime(key: number[], runtimeName: string, xorName: string, keyNa
   parts.push(`if l==0 then return d end`);
   parts.push(`local D,N={},256 for i=0,255 do D[i]=string.char(i)end`);
   parts.push(`local o,p={},nil`);
-  parts.push(`for i=1,#d,2 do`);
-  parts.push(`local c=d:byte(i)*256+d:byte(i+1)`);
+  parts.push(`for i=1,#d,3 do`);
+  parts.push(`local c=d:byte(i)*65536+d:byte(i+1)*256+d:byte(i+2)`);
   parts.push(`local e if D[c]then e=D[c]elseif p and c==N then e=p..p:sub(1,1)else return"" end`);
   parts.push(`o[#o+1]=e if p then D[N]=p..e:sub(1,1)N=N+1 end p=e`);
   parts.push(`end return table.concat(o)`);

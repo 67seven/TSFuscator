@@ -344,7 +344,7 @@ export class Parser {
     if (this.check(TokenType.LBrace)) return [this.parseTable()];
     if (this.check(TokenType.String)) {
       const t = this.advance();
-      return [{ kind: 'String', value: t.value, quote: '"' }];
+      return [{ kind: 'String', value: t.value, quote: '"', raw: t.raw }];
     }
     throw new Error(`Expected function arguments at line ${this.peek().line}`);
   }
@@ -371,7 +371,7 @@ export class Parser {
         return { kind: 'Number', value: t.value };
       case TokenType.String:
         this.advance();
-        return { kind: 'String', value: t.value, quote: '"' };
+        return { kind: 'String', value: t.value, quote: '"', raw: t.raw };
       case TokenType.Identifier:
         this.advance();
         return { kind: 'Ident', name: t.value };

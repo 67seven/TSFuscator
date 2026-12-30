@@ -30,6 +30,7 @@ export function minifyLua(src: string): string {
         const close = ']' + '='.repeat(eq) + ']';
         const end = src.indexOf(close, j + 1);
         i = end >= 0 ? end + close.length : n;
+        sawWhitespace = true;
         continue;
       }
     }
@@ -37,6 +38,7 @@ export function minifyLua(src: string): string {
       let j = i + 2;
       while (j < n && src[j] !== '\n') j++;
       i = j;
+      sawWhitespace = true;
       continue;
     }
     if (c === '"' || c === "'") {
@@ -68,20 +70,5 @@ export function minifyLua(src: string): string {
     push(c);
     i++;
   }
-  return out.join('')
-    .replace(/endend/g, 'end end')
-    .replace(/endthen/g, 'end then')
-    .replace(/thenend/g, 'then end')
-    .replace(/endelse/g, 'end else')
-    .replace(/endelseif/g, 'end elseif')
-    .replace(/enddo/g, 'end do')
-    .replace(/endlocal/g, 'end local')
-    .replace(/endfunction/g, 'end function')
-    .replace(/endfor/g, 'end for')
-    .replace(/endwhile/g, 'end while')
-    .replace(/endrepeat/g, 'end repeat')
-    .replace(/enduntil/g, 'end until')
-    .replace(/endif/g, 'end if')
-    .replace(/endreturn/g, 'end return')
-    .replace(/endbreak/g, 'end break');
+  return out.join('');
 }

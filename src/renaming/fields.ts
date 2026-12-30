@@ -11,16 +11,30 @@ import type { Block, Statement, Expression } from '../ast.js';
  *
  * Conservative: any field that could be reached dynamically is left alone.
  */
+const GLOBAL_TABLES = new Set([
+  '_G', 'string', 'table', 'math', 'io', 'os', 'coroutine', 'debug', 'package', 'arg', 'bit', 'utf8',
+]);
+
+/** Root identifier of a field chain: `a.b.c` -> `a`, `t[1].b` -> `t`. */
+function rootName(e: Expression): string | null {
+  let cur: Expression = e;
+  while (cur.kind === 'Field' || cur.kind === 'Index') cur = cur.obj;
+  return cur.kind === 'Ident' ? cur.name : null;
+}
+
 export class FieldRenamer {
   private candidates: Map<string, string> = new Map();
   private counter = 0;
+  private reserved = new Set<string>();
 
   renameBlock(block: Block): void {
     const { defined, dynamicAccess, staticAccess } = scanFields(block);
 
+    this.reserved = new Set([...defined, ...dynamicAccess, ...staticAccess]);
     for (const name of defined) {
-      if (dynamicAccess.has(name)) continue;
-      if (!staticAccess.has(name)) continue;
+      if (name.startsWith('__')) continue;              // metatable keys (__index, __tostring, ...)
+      if (dynamicAccess.has(name)) continue;             // reached through t["name"] / globals
+      if (!staticAccess.has(name)) continue;             // never read statically
       this.candidates.set(name, this.freshName());
     }
 
@@ -29,6 +43,7 @@ export class FieldRenamer {
 
   private freshName(): string {
     const used = new Set(this.candidates.values());
+    for (const n of this.reserved) used.add(n);
     const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
     for (let i = 0; i < 1000; i++) {
       const c = letters[i % 52] + (i >= 52 ? Math.floor(i / 52).toString(36) : '');
@@ -54,6 +69,8 @@ function scanFields(block: Block): {
         for (const t of s.targets) {
           if (t.kind === 'Field') {
             defined.add(t.name);
+            const rn = rootName(t);
+            if (rn && GLOBAL_TABLES.has(rn)) dynamicAccess.add(t.name);
             walkExpr(t.obj);
           } else if (t.kind === 'Index') {
             if (t.key.kind === 'String') dynamicAccess.add(t.key.value);
@@ -78,7 +95,10 @@ function scanFields(block: Block): {
       case 'ForIn': s.exprs.forEach(walkExpr); walkBlock(s.body); break;
       case 'FuncDecl': {
         const parts = s.name.split(/[.:]/);
-        if (parts.length > 1) defined.add(parts[parts.length - 1]);
+        if (parts.length > 1) {
+          defined.add(parts[parts.length - 1]);
+          if (GLOBAL_TABLES.has(parts[0])) dynamicAccess.add(parts[parts.length - 1]);
+        }
         walkBlock(s.body);
         break;
       }
@@ -93,10 +113,13 @@ function scanFields(block: Block): {
 
   const walkExpr = (e: Expression): void => {
     switch (e.kind) {
-      case 'Field':
+      case 'Field': {
         staticAccess.add(e.name);
+        const rn = rootName(e);
+        if (rn && GLOBAL_TABLES.has(rn)) dynamicAccess.add(e.name);
         walkExpr(e.obj);
         break;
+      }
       case 'MethodCall':
         staticAccess.add(e.name);
         walkExpr(e.obj);

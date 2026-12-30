@@ -1,6 +1,13 @@
 import type { Block, Statement, Expression } from '../ast.js';
 
-export function encodeNumbersPass(block: Block): void {
+let _rng = 1;
+function rand(): number {
+  _rng = (_rng * 1103515245 + 12345) & 0x7fffffff;
+  return _rng;
+}
+
+export function encodeNumbersPass(block: Block, seed?: number): void {
+  _rng = (seed ?? Math.floor(Math.random() * 0x7fffffff)) | 0;
   walkBlock(block);
 }
 
@@ -38,7 +45,7 @@ function rewrite(expr: Expression): void {
       if (!/^[0-9]+$/.test(expr.value)) break;
       const n = Number(expr.value);
       if (!Number.isSafeInteger(n) || n > 0x7fffffff || n === 0) break;
-      const a = Math.floor(Math.random() * 1_000_000) + n + 1;
+      const a = Math.floor((rand() / 0x7fffffff) * 1_000_000) + n + 1;
       expr.value = `(${a}-${a - n})`;
       break;
     }

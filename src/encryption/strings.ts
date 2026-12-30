@@ -19,7 +19,7 @@ export class StringEncryptor {
   encryptBlock(block: Block): void {
     walkBlock(block, (e) => {
       if (e.kind !== 'String') return;
-      const raw = luaStringToBytes(e.value);
+      const raw = luaStringToBytes(e.value, e.raw);
       const isLZW = raw.length >= LZW_THRESHOLD;
       const payload = isLZW
         ? xorBytes(serializeCodes(lzwEncode(raw)), this.key)
@@ -84,12 +84,12 @@ function walkExpr(expr: Expression, visit: (e: Expression) => void): void {
   }
 }
 
-function luaStringToBytes(s: string): number[] {
+function luaStringToBytes(s: string, raw = false): number[] {
   const out: number[] = [];
   let i = 0;
   while (i < s.length) {
     const ch = s[i];
-    if (ch === '\\') {
+    if (!raw && ch === '\\') {
       const next = s[i + 1];
       if (next === undefined) { out.push(92); i++; continue; }
       const esc: Record<string, number> = {
@@ -97,6 +97,7 @@ function luaStringToBytes(s: string): number[] {
         'v': 11, '\\': 92, '"': 34, "'": 39,
       };
       if (esc[next] !== undefined) { out.push(esc[next]); i += 2; continue; }
+      if (next === '\n') { out.push(10); i += 2; continue; }
       if (/[0-9]/.test(next)) {
         let num = '', j = i + 1;
         while (j < s.length && j < i + 4 && /[0-9]/.test(s[j])) num += s[j++];
@@ -106,16 +107,16 @@ function luaStringToBytes(s: string): number[] {
       out.push(next.charCodeAt(0));
       i += 2; continue;
     }
-    const cp = ch.codePointAt(0)!;
+    const cp = s.codePointAt(i)!;
     if (cp < 128) out.push(cp);
-    else for (const b of new TextEncoder().encode(ch)) out.push(b);
-    i++;
+    else for (const b of new TextEncoder().encode(String.fromCodePoint(cp))) out.push(b);
+    i += cp > 0xffff ? 2 : 1;
   }
   return out;
 }
 
 function serializeCodes(codes: number[]): number[] {
   const bytes: number[] = [];
-  for (const c of codes) bytes.push((c >> 8) & 0xff, c & 0xff);
+  for (const c of codes) bytes.push((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff);
   return bytes;
 }

@@ -12,11 +12,12 @@ export interface Token {
   type: TokenType;
   value: string;
   line: number;
+  raw?: boolean;
 }
 
 const KEYWORDS = new Set([
   'and','break','do','else','elseif','end','false','for','function',
-  'goto','if','in','local','nil','not','or','repeat','return','then',
+  'if','in','local','nil','not','or','repeat','return','then',
   'true','until','while',
 ]);
 
@@ -120,7 +121,7 @@ export class Lexer {
         const raw = this.src.slice(start, this.pos);
         const inner = raw.slice(level + 2, raw.length - (level + 2));
         const cleaned = inner.startsWith('\n') ? inner.slice(1) : inner;
-        return { type: TokenType.String, value: cleaned, line: startLine };
+        return { type: TokenType.String, value: cleaned, line: startLine, raw: true };
       }
     }
     if (ch === '"' || ch === "'") return this.readString(ch);

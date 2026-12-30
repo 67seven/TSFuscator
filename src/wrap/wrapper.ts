@@ -29,11 +29,12 @@ export function wrapPass(body: string, opts: WrapOptions): string {
   // `inner` looks like: `(function(...)<body>end)(...)`
   const m = inner.match(/^\(\s*function\s*\(\.\.\.\)([\s\S]*?)\s*end\s*\)\s*\(([\s\S]*?)\)$/);
   if (!m) {
-    // Fallback: no recognizable wrapper pattern — emit as-is with decoy prepended
+    // Fallback: no recognizable wrapper pattern — emit as-is (no decoy: it must
+    // live inside the function body, and we can't find that body here).
     if (opts.minify) {
-      return `do return(${innerDecoy}${inner}) end`;
+      return `do return(${inner}) end`;
     }
-    return `do return(\n${innerDecoy}${inner}\n) end\n`;
+    return `do return(\n${inner}\n) end\n`;
   }
 
   const bodyInner = m[1];

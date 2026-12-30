@@ -20,7 +20,7 @@ export class Generator {
 
   private emit(s: string): void {
     if (!s) return;
-    if (this.min && this.needsSpace(this.lastChar, s[0])) this.out += ' ';
+    if (this.needsSpace(this.lastChar, s[0])) this.out += ' ';
     this.out += s;
     this.lastChar = s[s.length - 1];
   }
@@ -33,6 +33,7 @@ export class Generator {
     if (prev === '[' && (next === '[' || next === '=')) return true;
     if (prev === '=' && next === ']') return true;
     if (prev === '/' && next === '/') return true;
+    if (/[0-9]/.test(prev) && next === '.') return true;
     return false;
   }
 
@@ -200,7 +201,7 @@ export class Generator {
           this.emit(expr.encrypted.isLZW ? '1' : '0');
           this.emit(')');
         } else {
-          this.emit(this.genString(expr.value));
+          this.emit(this.genString(expr.value, expr.raw));
         }
         break;
       }
@@ -295,11 +296,13 @@ export class Generator {
     }
   }
 
-  private genString(value: string): string {
+  private genString(value: string, raw = false): string {
     let out = '"';
     for (let i = 0; i < value.length; i++) {
       const ch = value[i];
       if (ch === '\\') {
+        if (raw) { out += '\\\\'; continue; }
+        if (value[i + 1] === '\n') { out += '\\n'; i++; continue; }
         out += ch;
         if (i + 1 < value.length) out += value[++i];
       } else if (ch === '"') out += '\\"';
